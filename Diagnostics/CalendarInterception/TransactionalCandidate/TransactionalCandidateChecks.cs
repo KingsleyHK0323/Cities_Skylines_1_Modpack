@@ -571,6 +571,27 @@ public static class TransactionalCandidateChecks
             FrameSnapshot anchor = TimerRefreshAnchor();
             FakeStore store = new FakeStore(anchor);
             TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "safe watermark-race example arms");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(refreshed);
+            bool published = false;
+            store.BeforeAttempt = delegate { store.BeforeAttempt = null; published = store.PublishDisplayIfCurrent(refreshed); };
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.Advanced,
+                "a publication one second below the two-second target can still commit");
+            FrameSnapshot result = store.Save();
+            Check(published && !store.IsFenced && store.Commits == 1 && result.Frame == anchor.Frame + 1U &&
+                result.DateTicks == InitialDate + 2L * OneSecond && RawDisplay(result) == InitialDate + 2L * OneSecond,
+                "the safe watermark race preserves coherent metadata and reaches the original two-second target");
+            Check(result.LastPublishedTicks == InitialDate + 2L * OneSecond &&
+                store.PublishedDisplay() == result.LastPublishedTicks,
+                "the successful fake commit advances its watermark to the target");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
             Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 4L, 0, true, false) == AdvanceResult.NoFrame,
                 "watermark race example arms");
             FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);

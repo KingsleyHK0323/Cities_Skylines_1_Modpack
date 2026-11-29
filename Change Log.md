@@ -1,5 +1,10 @@
 # Change Log
 
+## Unreleased — 2026-11-30 timer refresh watermark wording
+
+- Distinguish snapshot-version races from watermark-only publications and document when a same-version commit can remain above the current published watermark.
+- Add a focused fake-host case where a one-second publication races a two-second target and the commit remains safe. Signature: OpenAI-Codex.
+
 ## Unreleased — 2026-11-28 fake timer refresh
 
 - Reconcile a certified same-frame timer-only fake successor from the original 1x anchor, adjusting the fake timer while preserving coherent metadata and display targets.
