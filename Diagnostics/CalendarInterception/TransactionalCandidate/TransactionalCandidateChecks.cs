@@ -1,6 +1,7 @@
 // Focused fake-host checks for an isolated transactional calendar candidate.
 // These checks do not patch, load, or validate the game.
 // Signature: OpenAI-Codex_clock_tests
+// Additional focused checks: OpenAI-Codex
 using System;
 using System.Threading;
 using RealisticCityTime.TransactionalCalendar;
@@ -36,6 +37,9 @@ public static class TransactionalCandidateChecks
         private object acceptedOwner;
         private readonly System.Collections.Generic.HashSet<FrameSnapshot> seen =
             new System.Collections.Generic.HashSet<FrameSnapshot>(new SnapshotIdentity());
+        private readonly System.Collections.Generic.Dictionary<FrameSnapshot, object> timerLineages =
+            new System.Collections.Generic.Dictionary<FrameSnapshot, object>(new SnapshotIdentity());
+        private object currentTimerLineage = new object();
         private readonly System.Collections.Generic.HashSet<uint> eventFrames =
             new System.Collections.Generic.HashSet<uint>();
         public int Reads;
@@ -43,6 +47,7 @@ public static class TransactionalCandidateChecks
         public int Commits;
         public bool ThrowBefore;
         public bool ThrowAfter;
+        public bool ThrowTimerProof;
         public Action BeforeAttempt;
         public Action AfterReadCaptured;
         public Action BeforeFenceLock;
@@ -54,6 +59,7 @@ public static class TransactionalCandidateChecks
             current = initial;
             publishedTicks = initial.LastPublishedTicks;
             seen.Add(initial);
+            timerLineages.Add(initial, currentTimerLineage);
             }
         }
 
@@ -125,13 +131,36 @@ public static class TransactionalCandidateChecks
             return Interlocked.CompareExchange(ref current, null, null);
         }
 
+        public bool TryReadTimerOnlySuccessor(FrameSnapshot anchor, out FrameSnapshot snapshot,
+            out long watermark)
+        {
+            lock (publicationGate)
+            {
+                Interlocked.Increment(ref Reads);
+                snapshot = null;
+                watermark = 0L;
+                if (ThrowTimerProof) throw new InvalidOperationException("Injected timer-lineage proof failure");
+                object lineage;
+                if (fenced || anchor == null || !timerLineages.TryGetValue(anchor, out lineage) ||
+                    !Object.ReferenceEquals(lineage, currentTimerLineage)) return false;
+                snapshot = current;
+                watermark = publishedTicks;
+                return true;
+            }
+        }
+
         public void ReplaceExternally(FrameSnapshot replacement)
         {
             lock (publicationGate)
             {
                 if (fenced || replacement == null || seen.Contains(replacement)
                     || replacement.LastPublishedTicks < publishedTicks) return;
+                if (current.Frame != replacement.Frame || current.ReferenceFrame != replacement.ReferenceFrame ||
+                    current.PerFrameTicks != replacement.PerFrameTicks || current.OffsetTicks != replacement.OffsetTicks ||
+                    current.DateTicks != replacement.DateTicks)
+                    currentTimerLineage = new object();
                 seen.Add(replacement);
+                timerLineages.Add(replacement, currentTimerLineage);
             Interlocked.Exchange(ref current, replacement);
                 publishedTicks = replacement.LastPublishedTicks;
             }
@@ -195,6 +224,8 @@ public static class TransactionalCandidateChecks
             if (!Object.ReferenceEquals(prior, expected)) Fence();
             if (!Object.ReferenceEquals(prior, expected)) return false;
             seen.Add(next);
+            currentTimerLineage = new object();
+            timerLineages.Add(next, currentTimerLineage);
             Interlocked.Increment(ref Commits);
             publishedTicks = next.LastPublishedTicks;
             if (ThrowAfter) Fence();
@@ -369,6 +400,219 @@ public static class TransactionalCandidateChecks
             "unknown interval continuity requires a new anchor");
         Check(!candidate.IsArmed && store.Attempts == 0 && Object.ReferenceEquals(store.Save(), before),
             "unknown interval continuity does not write");
+    }
+
+    private static void TimerRefreshRateTradeoff()
+    {
+        const long period = 4L * OneSecond;
+        const long elapsed = 2L * OneSecond;
+        long initialOffset = InitialDate - 100L * period;
+        FrameSnapshot anchor = new FrameSnapshot(100U, 100U, period, initialOffset,
+            InitialDate, 0f, InitialDate);
+        FrameSnapshot refreshed = new FrameSnapshot(anchor.Frame, anchor.ReferenceFrame,
+            period, initialOffset, InitialDate, 0.25f, InitialDate + OneSecond);
+        long targetDisplay = RawDisplay(anchor) + elapsed;
+        Check(Coherent(anchor) && Coherent(refreshed) && RawDisplay(refreshed) == InitialDate + OneSecond,
+            "a same-frame timer update advances the fake display while metadata stays fixed");
+        Check(targetDisplay >= refreshed.LastPublishedTicks,
+            "the example permits a forward display target after the timer update");
+
+        long usualOffset = initialOffset + elapsed - period;
+        FrameSnapshot keepTimer = new FrameSnapshot(101U, 101U, period, usualOffset,
+            InitialDate + elapsed, refreshed.Timer, targetDisplay + OneSecond);
+        Check(Coherent(keepTimer) && RawDisplay(keepTimer) == targetDisplay + OneSecond,
+            "keeping the refreshed timer and full metadata increment adds the timer phase to the display");
+
+        FrameSnapshot correctDisplay = new FrameSnapshot(101U, 101U, period,
+            usualOffset - OneSecond, InitialDate + elapsed - OneSecond, refreshed.Timer, targetDisplay);
+        Check(Coherent(correctDisplay) && RawDisplay(correctDisplay) == targetDisplay
+            && correctDisplay.DateTicks == InitialDate + OneSecond,
+            "preserving the refreshed timer at the anchored display target reduces metadata advancement");
+
+        FrameSnapshot restoreTimer = new FrameSnapshot(101U, 101U, period, usualOffset,
+            InitialDate + elapsed, anchor.Timer, targetDisplay);
+        Check(Coherent(restoreTimer) && RawDisplay(restoreTimer) == targetDisplay
+            && restoreTimer.DateTicks == InitialDate + elapsed && restoreTimer.Timer != refreshed.Timer,
+            "changing the refreshed timer advances both clocks at 1x in this fake example");
+        Check(RawDisplay(anchor) + OneSecond / 2L < refreshed.LastPublishedTicks,
+            "a target below an already published timer update cannot be restored without reversing display");
+    }
+
+    private static FrameSnapshot TimerRefreshAnchor()
+    {
+        const long period = 4L * OneSecond;
+        return new FrameSnapshot(100U, 100U, period, InitialDate - 100L * period,
+            InitialDate, 0f, InitialDate);
+    }
+
+    private static FrameSnapshot SameFrameTimer(FrameSnapshot anchor, float timer)
+    {
+        return new FrameSnapshot(anchor.Frame, anchor.ReferenceFrame, anchor.PerFrameTicks,
+            anchor.OffsetTicks, anchor.DateTicks, timer, anchor.LastPublishedTicks);
+    }
+
+    private static void TimerOnlyRefreshAndFencing()
+    {
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L), "timer-refresh example arms");
+            Check(candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "timer-refresh example retains its original time anchor");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(refreshed);
+            Check(store.PublishDisplayIfCurrent(refreshed),
+                "the timer-only successor can publish a newer fake display");
+            Check(candidate.Advance(OneSecond, 0, true, false) == AdvanceResult.NoFrame,
+                "another zero-frame observation retains the same time anchor");
+            FrameSnapshot newer = new FrameSnapshot(anchor.Frame, anchor.ReferenceFrame, anchor.PerFrameTicks,
+                anchor.OffsetTicks, anchor.DateTicks, 0.375f, store.PublishedDisplay());
+            store.ReplaceExternally(newer);
+            Check(Object.ReferenceEquals(store.Save(), newer) && store.PublishDisplayIfCurrent(newer),
+                "the fake host certifies multiple timer-only successor versions");
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.Advanced,
+                "a trusted same-frame timer successor can be committed");
+            FrameSnapshot result = store.Save();
+            Check(result.Frame == 101U && result.ReferenceFrame == 101U && Coherent(result) &&
+                result.DateTicks == InitialDate + 2L * OneSecond &&
+                RawDisplay(result) == InitialDate + 2L * OneSecond && result.Timer == anchor.Timer,
+                "the fake commit adjusts the timer and advances metadata and display exactly once");
+            Check(result.Timer < newer.Timer && (double)result.ReferenceFrame + result.Timer >
+                (double)newer.ReferenceFrame + newer.Timer,
+                "the timer resets while this fake example's combined reference position increases");
+            Check(result.LastPublishedTicks == RawDisplay(result) && store.PublishedDisplay() == RawDisplay(result),
+                "the fake commit retains the actual published watermark");
+            Check(candidate.Advance(3L * OneSecond, 1, true, false) == AdvanceResult.Advanced,
+                "the next fake frame continues from the newly committed anchor");
+            result = store.Save();
+            Check(result.DateTicks == InitialDate + 3L * OneSecond &&
+                RawDisplay(result) == InitialDate + 3L * OneSecond && store.Commits == 2,
+                "the next interval is not counted twice");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 4L, 0, true, false) == AdvanceResult.NoFrame,
+                "already-published timer example has a continuous pending interval");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(refreshed);
+            Check(store.PublishDisplayIfCurrent(refreshed), "ahead-of-target fake display is published");
+            long published = store.PublishedDisplay();
+            Check(candidate.Advance(OneSecond / 2L, 1, true, false) == AdvanceResult.NeedsReanchor,
+                "a target below the actual published watermark requires reanchoring");
+            Check(store.IsFenced && !candidate.IsArmed && !candidate.TryArm(OneSecond),
+                "the old candidate and fake store remain fenced");
+            Check(store.Attempts == 0 && store.Commits == 0 && Object.ReferenceEquals(store.Save(), refreshed) &&
+                store.PublishedDisplay() == published,
+                "a rejected target neither commits nor reverses an earlier publication");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "below-watermark successor example has an original continuous anchor");
+            FrameSnapshot advancedTimer = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(advancedTimer);
+            Check(store.PublishDisplayIfCurrent(advancedTimer),
+                "a forward timer value raises the fake display watermark");
+            long published = store.PublishedDisplay();
+            FrameSnapshot resetTimer = new FrameSnapshot(anchor.Frame, anchor.ReferenceFrame, anchor.PerFrameTicks,
+                anchor.OffsetTicks, anchor.DateTicks, anchor.Timer, published);
+            store.ReplaceExternally(resetTimer);
+            Check(Object.ReferenceEquals(store.Save(), resetTimer) && RawDisplay(resetTimer) < published,
+                "a timer reset leaves current raw display below its already-published watermark");
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.NeedsReanchor,
+                "a same-frame successor already behind the watermark requires reanchoring");
+            Check(store.IsFenced && !candidate.IsArmed && store.Attempts == 0 && store.Commits == 0 &&
+                Object.ReferenceEquals(store.Save(), resetTimer) && store.PublishedDisplay() == published,
+                "an already-reversed successor remains unchanged and fenced");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "untrusted history example starts at a continuous anchor");
+            FrameSnapshot intervening = new FrameSnapshot(101U, anchor.ReferenceFrame, anchor.PerFrameTicks,
+                anchor.OffsetTicks, anchor.DateTicks + anchor.PerFrameTicks, anchor.Timer, anchor.LastPublishedTicks);
+            store.ReplaceExternally(intervening);
+            FrameSnapshot restored = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(restored);
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.NeedsReanchor,
+                "matching endpoint fields do not hide an intervening non-timer version");
+            Check(store.IsFenced && store.Attempts == 0 && store.Commits == 0 &&
+                Object.ReferenceEquals(store.Save(), restored),
+                "untrusted version history is fenced without overwriting the successor");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "stale refreshed snapshot example arms");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            FrameSnapshot raced = SameFrameTimer(anchor, 0.5f);
+            store.ReplaceExternally(refreshed);
+            store.BeforeAttempt = delegate { store.BeforeAttempt = null; store.ReplaceExternally(raced); };
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.Conflict,
+                "a timer update after the trusted read makes the refreshed snapshot stale");
+            Check(store.IsFenced && store.Commits == 0 && Object.ReferenceEquals(store.Save(), raced),
+                "a stale refreshed commit is fenced and cannot overwrite the newer version");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 4L, 0, true, false) == AdvanceResult.NoFrame,
+                "watermark race example arms");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(refreshed);
+            bool published = false;
+            store.BeforeAttempt = delegate { store.BeforeAttempt = null; published = store.PublishDisplayIfCurrent(refreshed); };
+            Check(candidate.Advance(OneSecond / 2L, 1, true, false) == AdvanceResult.Conflict,
+                "a publication after the trusted read prevents a below-watermark commit");
+            Check(published && store.IsFenced && store.Commits == 0 && Object.ReferenceEquals(store.Save(), refreshed) &&
+                store.PublishedDisplay() == InitialDate + OneSecond,
+                "the raced publication remains visible and is never rolled back");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "invalid timer successor example arms");
+            FrameSnapshot invalid = SameFrameTimer(anchor, Single.NaN);
+            store.ReplaceExternally(invalid);
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.NeedsReanchor,
+                "an invalid timer successor cannot be safely refreshed");
+            Check(store.IsFenced && store.Attempts == 0 && Object.ReferenceEquals(store.Save(), invalid),
+                "invalid successor state remains untouched and fenced");
+        }
+
+        {
+            FrameSnapshot anchor = TimerRefreshAnchor();
+            FakeStore store = new FakeStore(anchor);
+            TransactionalCalendarCandidate candidate = new TransactionalCalendarCandidate(store);
+            Check(candidate.TryArm(0L) && candidate.Advance(OneSecond / 2L, 0, true, false) == AdvanceResult.NoFrame,
+                "timer-lineage proof exception example arms");
+            FrameSnapshot refreshed = SameFrameTimer(anchor, 0.25f);
+            store.ReplaceExternally(refreshed);
+            store.ThrowTimerProof = true;
+            Check(candidate.Advance(2L * OneSecond, 1, true, false) == AdvanceResult.Uncertain,
+                "a timer-lineage proof exception cannot report a successful frame");
+            Check(store.IsFenced && !candidate.IsArmed && store.Attempts == 0 && store.Commits == 0 &&
+                Object.ReferenceEquals(store.Save(), refreshed),
+                "a proof exception fences the session without changing the successor");
+        }
     }
 
     private static void StaleVersionAndDisplayFence()
@@ -967,6 +1211,8 @@ public static class TransactionalCandidateChecks
         ZeroElapsedFrame();
         ZeroFramesAccumulate();
         PauseAndUncertainIntervals();
+        TimerRefreshRateTradeoff();
+        TimerOnlyRefreshAndFencing();
         StaleVersionAndDisplayFence();
         InvalidTimerValuesAreRejected();
         NoFrameTimestampRegressionIsFenced();

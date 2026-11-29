@@ -35,6 +35,10 @@ namespace RealisticCityTime.TransactionalCalendar
     public interface IAtomicFrameStore
     {
         FrameSnapshot Read();
+        // The trusted fake store proves the whole successor chain changed only T or the
+        // publication watermark, and captures its current version and watermark atomically.
+        bool TryReadTimerOnlySuccessor(FrameSnapshot anchor, out FrameSnapshot current,
+            out long publishedTicks);
         bool TryCommit(FrameSnapshot expected, FrameSnapshot next);
         bool IsFenced { get; }
         bool TryAcquireOwner(object owner);
@@ -50,6 +54,7 @@ namespace RealisticCityTime.TransactionalCalendar
         private bool hasObserved;
         private long lastObserved;
         private long lastCommitted;
+        private bool pendingZeroFrame;
         private FrameSnapshot accepted;
 
         public TransactionalCalendarCandidate(IAtomicFrameStore store)
@@ -128,6 +133,14 @@ namespace RealisticCityTime.TransactionalCalendar
             }
             catch (OverflowException) { return false; }
         }
+
+        private static bool HasSameFrameState(FrameSnapshot anchor, FrameSnapshot current)
+        {
+            return anchor != null && current != null && anchor.Frame == current.Frame &&
+                anchor.ReferenceFrame == current.ReferenceFrame && anchor.PerFrameTicks == current.PerFrameTicks &&
+                anchor.OffsetTicks == current.OffsetTicks && anchor.DateTicks == current.DateTicks;
+        }
+
         public void Stop()
         {
             // Explicit stop entry point.
@@ -168,6 +181,7 @@ namespace RealisticCityTime.TransactionalCalendar
                     accepted = snapshot;
                     lastCommitted = monotonicTicks;
                     lastObserved = monotonicTicks;
+                    pendingZeroFrame = false;
                     hasObserved = true;
                     System.Threading.Interlocked.Exchange(ref armed, 1);
                     // Success observes the shared fence; it can change after that observation.
@@ -199,14 +213,44 @@ namespace RealisticCityTime.TransactionalCalendar
                     if (paused || !continuityVerified || frameCount > 1)
                     {
                         accepted = null;
+                        pendingZeroFrame = false;
                         System.Threading.Interlocked.Exchange(ref armed, 0);
                         return AdvanceResult.NeedsReanchor;
                     }
-                    if (frameCount == 0) return AdvanceResult.NoFrame;
+                    if (frameCount == 0)
+                    {
+                        pendingZeroFrame = true;
+                        return AdvanceResult.NoFrame;
+                    }
                     if (accepted == null)
                     {
                         Fence();
                         return AdvanceResult.Uncertain;
+                    }
+
+                    FrameSnapshot expected = accepted;
+                    long publishedTicks = accepted.LastPublishedTicks;
+                    if (pendingZeroFrame)
+                    {
+                        try
+                        {
+                            if (!store.TryReadTimerOnlySuccessor(accepted, out expected, out publishedTicks))
+                            {
+                                Fence();
+                                return AdvanceResult.NeedsReanchor;
+                            }
+                        }
+                        catch (Exception) { Fence(); return AdvanceResult.Uncertain; }
+                        long currentDisplay;
+                        if (!HasSameFrameState(accepted, expected) || !IsCoherent(expected, out currentDisplay) ||
+                            publishedTicks < accepted.LastPublishedTicks ||
+                            publishedTicks < expected.LastPublishedTicks ||
+                            publishedTicks < DateTime.MinValue.Ticks || publishedTicks > DateTime.MaxValue.Ticks ||
+                            currentDisplay < publishedTicks)
+                        {
+                            Fence();
+                            return AdvanceResult.NeedsReanchor;
+                        }
                     }
 
                     FrameSnapshot next;
@@ -228,13 +272,17 @@ namespace RealisticCityTime.TransactionalCalendar
                             accepted.PerFrameTicks);
                         FrameSnapshot trial = new FrameSnapshot(nextFrame, nextReference,
                             accepted.PerFrameTicks, nextOffset, nextDate, accepted.Timer,
-                            accepted.LastPublishedTicks);
+                            publishedTicks);
                         if (!IsCoherent(trial, out newDisplay) ||
-                            newDisplay < accepted.LastPublishedTicks ||
                             newDisplay != checked(oldDisplay + elapsed))
                         {
                             Fence();
                             return AdvanceResult.Rejected;
+                        }
+                        if (newDisplay < publishedTicks)
+                        {
+                            Fence();
+                            return AdvanceResult.NeedsReanchor;
                         }
                         next = new FrameSnapshot(nextFrame, nextReference, accepted.PerFrameTicks,
                             nextOffset, nextDate, accepted.Timer, newDisplay);
@@ -247,7 +295,7 @@ namespace RealisticCityTime.TransactionalCalendar
 
                     if (IsFenced()) return AdvanceResult.Uncertain;
                     bool committed;
-                    try { committed = store.TryCommit(accepted, next); }
+                    try { committed = store.TryCommit(expected, next); }
                     catch (Exception) { Fence(); return AdvanceResult.Uncertain; }
                     if (!committed)
                     {
@@ -266,6 +314,7 @@ namespace RealisticCityTime.TransactionalCalendar
                     }
                     accepted = next;
                     lastCommitted = monotonicTicks;
+                    pendingZeroFrame = false;
                     return AdvanceResult.Advanced;
                 }
                 finally { Exit(); }

@@ -1,5 +1,10 @@
 # Change Log
 
+## Unreleased — 2026-11-28 fake timer refresh
+
+- Reconcile a certified same-frame timer-only fake successor from the original 1x anchor, adjusting the fake timer while preserving coherent metadata and display targets.
+- Fence untrusted version history, unsafe published watermarks, stale commits and uncertain failures; the existing fake and runtime boundaries remain unchanged. Signature: OpenAI-Codex.
+
 ## Unreleased — 2026-11-14 explicit game build channels
 
 - Keep the mod name and existing development description for unmarked and Development builds; only an explicit Release selects the neutral observation-only description.
