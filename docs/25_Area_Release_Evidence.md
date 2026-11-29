@@ -37,3 +37,47 @@ The independently reviewed reference exposes concrete `UIHelper.self` and `UILab
 Only after these boundaries are supported by an implementable design, appropriate synthetic and reference checks, and separately authorized game evidence should Main consider a production adapter. Read-only observation by itself cannot establish safe writes, no debit or save compatibility.
 
 Signature: OpenAI-Codex_Full_Map_Unlock_And_Expansion
+
+## Single controlled write acceptance
+
+Status: Not ready and not authorized. This contract records a future go/no-go gate only. No game or Steam operation was performed. The native submission entry remains unavailable.
+
+### Preconditions
+
+Do not begin a game session until every item below is satisfied:
+
+1. Obtain separate explicit approval naming the game and subscribed build, the isolated disposable test environment, the exact mod deployment and activation method, the permitted native writes, the evidence to retain, and any save or Steam side effects. This document alone grants no permission.
+2. Implement and review the production adapter and the one-run activation/status control. It must stop by default, accept only an ordinary new-game session, authenticate the current city/provider and lifecycle, establish the actual simulation thread and complete pause state, and make unload/cancellation atomic with the authorization check and native call. A supplied request field, wrapper reference, generation counter or queued callback is not proof of these properties.
+3. Verify the exact game and ICities versions against the reference files used to build the exact reviewed source commit. Until this is independently demonstrated, GameVersionVerified remains false and the acceptance gate is closed. Do not use the single-tile research DLL or another diagnostic artifact as the production candidate.
+4. Use a fresh disposable ordinary new city on a base 25-area map. Do not use a loaded save, scenario, editor, existing player data or the separate 81-area expansion. Record the initial unlocked count as B; do not assume it is one. If the grid is not exactly 25 distinct coordinates in the range 0–4, stop before any write.
+5. Run only the reviewed candidate and required dependencies in the approved test setup. Identify other extensions or patches that can change eligibility, prices, milestones, area state or funds. If their effects cannot be isolated or accounted for, do not start.
+6. Before the first call, verify the city mode, current city/provider, area count and all 25 tile states through a reviewed same-city observation. Establish a trustworthy baseline for city funds and a way to detect a land-purchase transaction. If any baseline is missing, inconsistent or unauthenticated, stop before writing.
+7. Confirm that one target can be submitted at a time with requireMoney=false, with a fresh observation after each call. Do not change maxAreaCount, milestone arrays, global eligibility or other shared state as an implicit part of this test. Any such intervention requires a separate design and approval.
+
+### One-run procedure and observable outcomes
+
+The run is limited to this one disposable new city. Let B be its verified initial unlocked count; no more than 25 - B distinct area calls may be issued. Select only an adjacent locked area. After each native call, wait for a newer authenticated observation from the same city and provider before considering another call. A void return, successful queue submission, callback entry or displayed status is not itself a successful unlock.
+
+Mark the run Pass for this exact build, version and city only if all of the following are observed:
+
+- The session stayed in ordinary NewGame, and the same authenticated city/provider remained current for the entire sequence.
+- Each call used requireMoney=false, targeted a previously locked in-range area, and was followed by a newer observation showing exactly that one target became unlocked and the unlocked count increased by one.
+- The final observation shows 25 distinct in-range areas unlocked, with no unrelated area, zone or city change attributable to the test.
+- The baseline and final funds match, and the reviewed transaction evidence confirms that the tested native path did not debit city funds. Equal displayed balances alone are insufficient; if transaction effects cannot be distinguished from other activity, the result is Unknown, not Pass.
+- There was no unexpected payment prompt, exception, stale callback, duplicate submission, milestone change or other side effect.
+
+Any failed or uncertain condition makes the run Fail or Unknown and prevents a release claim. Do not save or reload as part of this run; persistence and save compatibility require a separately approved test. Do not generalize one pass to other game versions, mod combinations, existing saves, scenarios or the 81-area expansion.
+
+### Immediate stop conditions
+
+Stop before issuing a call if the game version, mode, city/provider, thread, pause state, baseline or authorization is unknown. During the run, immediately issue no further calls if any target is not confirmed, a balance or transaction changes, area count and grid disagree, any unexpected state changes, an exception or timeout occurs, a callback is stale or duplicated, the city unloads or changes, another extension interferes, or the user asks to stop.
+
+On a stop, treat an issued or queued call with no confirmed outcome as Unknown. Do not retry it, replay a callback, roll back shared state, continue to another tile, save over the test state, or clean up automatically. Preserve the disposable test state and report only the approved pass/fail/unknown summary. Keep player data, raw game logs and private research local; do not upload game DLLs or research artifacts.
+
+### Current implementation gate
+
+The production source does not meet these preconditions: StartupSnapshots.PrepareNativeSubmission always returns Unavailable; DisabledNativeStartupSubmission always refuses; there is no in-game activation/status control or production writer. The experimental adapter's ordinary Submit also always returns Unavailable; its private Core is not a production entry and its fake-provider checks do not authenticate a real city, simulation thread, lifecycle or transaction. The current 25-area sequence is not connected to a native game writer. The reference manifest still has GameVersionVerified=false.
+
+Therefore the safe implementation boundary today is the read-only snapshot and pure candidate calculation. Enabling IAreas.UnlockArea, setting the area maximum, changing milestones, or connecting a scheduler would cross an unverified host and transaction boundary. Keep all such writes disabled until the preconditions and separate approval above are met.
+
+Signature: OpenAI-Codex

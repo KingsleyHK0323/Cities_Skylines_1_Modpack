@@ -1,5 +1,11 @@
 # Change Log
 
+## 2026-11-30
+
+- Specify one-run prerequisites, per-area observations, pass/fail outcomes and stop conditions for a future 25-area no-debit game acceptance. Keep native submission disabled; no game operation was performed.
+
+Signature: OpenAI-Codex
+
 ## 2026-10-31
 
 - Initialize the planning-stage branch with documentation, official licensing, and a GitHub-hosted baseline check.

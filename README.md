@@ -10,6 +10,10 @@ The baseline workflow checks documentation and compiles the pure preview checks.
 
 The planned development distribution uses the standalone Dev Manager installer; GitHub Release attachments are intended for that installer rather than separate module releases. This does not imply that distribution for this module is ready. Gameplay acceptance requires the Steam Workshop subscribed build.
 
+The one-run go/no-go contract for a future 25-area no-debit game acceptance is documented in [Evidence required for a 25-area startup release](docs/25_Area_Release_Evidence.md#single-controlled-write-acceptance). It does not authorize or enable a game write.
+
+Signature: OpenAI-Codex
+
 ## License
 
 Code: PolyForm Noncommercial License 1.0.0; see LICENSE. Original public documentation: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Copyright Kingsley.
