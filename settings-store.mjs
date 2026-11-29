@@ -33,6 +33,8 @@ export class SettingsStore {
     try{
       identity=io.fstatSync(lockFd);
       const old=present(this.file,io)?this.read():null;
+      // Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+      if(arguments[1]?.requireExisting===true&&!old)throw new Error('LOCAL_STATE_CHANGED');
       updated=validate(transform(old?old.state:defaults()));
       const bytes=Buffer.from(JSON.stringify(updated),'utf8');if(bytes.length>8192)throw new Error('LOCAL_STATE_OVERSIZED');
       if(old){

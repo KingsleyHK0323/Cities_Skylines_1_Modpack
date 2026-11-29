@@ -285,6 +285,7 @@ test('destination recovery: concurrent selection changes are refused even for an
   }
 });
 
+/* Retained legacy tests: ordinary destination requests no longer create a workspace.
 test('destination recovery: a confirmed new sandbox is initialized before its settings are committed', async () => {
   const f = recoveryFixture({ noSandbox: true });
   try {
@@ -323,13 +324,35 @@ test('destination recovery: retained workspace location is explained in all supp
   }
 });
 
+*/
+test('destination recovery: ordinary selection refuses implicit creation', async () => {
+  const f=recoveryFixture({noSandbox:true});try{
+    await startBackend({settings:f.settings,input:f.input,output:f.output,Installer:f.Installer,serviceFactory:f.serviceFactory,createSandbox:f.createSandbox});
+    const reply=await f.command({command:'destination',mode:'sandbox',confirmed:true});
+    assert.equal(reply.error,'TEST_WORKSPACE_EXPLICIT_CREATION_REQUIRED');assert.equal(f.calls.sandboxCreates,0);assert.equal(f.calls.updates,0);assert.deepEqual(f.saved(),f.original);
+  }finally{f.close();}
+});
+
+test('destination recovery: retained workspace location is explained in all supported languages', async () => {
+  const {localizeReply,translate}=await import('./localization.mjs');
+  const key='A new test workspace was retained at {0}. Check saved settings before retrying.';
+  const reported=path.join(path.parse(process.cwd()).root,'SyntheticRetainedWorkspace');
+  for(const language of ['en','zh-Hant','zh-Hans','ja']){
+    const reply=localizeReply({ok:false,error:'LOCAL_STATE_RECOVERY_REQUIRED',result:{retainedSandboxPath:reported}},{preferences:{language,theme:'system'}});
+    assert.ok(reply.errorText.includes(translate(language,key,reported)));
+  }
+});
+
 test('destination recovery: unconfirmed or concurrently changed sandbox choices never create a new workspace', async () => {
   for (const externalChange of [false, true]) {
     const f = recoveryFixture({ noSandbox: true, externalChange });
     try {
       await startBackend({ settings: f.settings, input: f.input, output: f.output, Installer: f.Installer, serviceFactory: f.serviceFactory, createSandbox: f.createSandbox });
       const reply = await f.command({ command: 'destination', mode: 'sandbox', confirmed: externalChange });
+      /* Retained prior implicit-creation expectation:
       assert.equal(reply.error, externalChange ? 'DESTINATION_SELECTION_CHANGED_EXTERNALLY' : 'DESTINATION_CONFIRMATION_REQUIRED');
+      */
+      assert.equal(reply.error, externalChange ? 'TEST_WORKSPACE_EXPLICIT_CREATION_REQUIRED' : 'DESTINATION_CONFIRMATION_REQUIRED');
       assert.deepEqual(f.saved(), f.original); assert.equal(f.calls.sandboxCreates, 0); assert.deepEqual(f.calls.events, []);
     } finally { f.close(); }
   }
@@ -1011,6 +1034,7 @@ test('destination recovery: a failed selection remembers unverifiable metadata w
   } finally { f.close(); t.mock.restoreAll(); }
 });
 
+/* Retained legacy implicit-creation identity test; explicit creation identity checks are covered in alternate-sandbox.test.mjs.
 test('destination recovery: a synthetically created sandbox keeps its observed identity', async () => {
   const f = recoveryFixture({ noSandbox: true }); const sandbox = f.freshSandboxPath; let rootIno = 4n, metaIno = 3n, creates = 0;
   let saved = { mode: 'unconfigured', sandbox: null, modsRoot: null, preferences: { language: 'en', theme: 'system' } }; let updates = 0;
@@ -1031,6 +1055,7 @@ test('destination recovery: a synthetically created sandbox keeps its observed i
     rootIno = 4n; metaIno = 3n; assert.equal((await f.command({ command: 'destination', mode: 'sandbox', confirmed: true })).ok, true); assert.equal(updates, 2);
   } finally { f.close(); }
 });
+*/
 
 
 test('destination recovery: a different valid metadata directory cannot resolve an unknown prior identity', async t => {

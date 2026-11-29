@@ -8,11 +8,27 @@ import { isDeepStrictEqual } from 'node:util';
 import { safeRelative, safeModuleId, verifyPackage, verifyPublication } from './core.mjs';
 
 const digest = data => createHash('sha256').update(data).digest('hex');
+/* Retained original existence check; the active check also reports directory observations.
 const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
+*/
+const exists = p => {
+  try { const stat=fs.lstatSync(p,{bigint:true});if(stat.isDirectory()||stat.isSymbolicLink())reportDirectoryObservation(p,stat,'present');return true; }
+  catch(error){const absent=error.code==='ENOENT';reportDirectoryObservation(p,null,absent?'absent':'unknown',absent);if(absent)return false;throw error;}
+};
 const sameIdentity = (a, b) => a.dev === b.dev && a.ino === b.ino;
 const marker = 'CS1_DEV_MANAGER_ISOLATED_V1\n';
 const selectedModsAuthority = Symbol('explicit-user-selected-mods');
 const readOnlyInstallers = new WeakSet();
+const directoryIdentityObservers=[];
+function reportDirectoryObservation(location,identity,kind='present',optional=false){
+  for(const observer of [...directoryIdentityObservers])observer(location,identity,kind,optional);
+}
+export function withDirectoryIdentityObserver(observer,operation){
+  if(typeof observer!=='function'||typeof operation!=='function')throw new TypeError('Synchronous observation requires two functions');
+  directoryIdentityObservers.push(observer);
+  try {const value=operation();if(value&&typeof value.then==='function')throw new Error('ASYNC_IDENTITY_OBSERVATION_UNSUPPORTED');return value;}
+  finally {directoryIdentityObservers.pop();}
+}
 export function metadataForModsDirectory(modsRoot) {
   const root = path.resolve(modsRoot);
   const identity = process.platform === 'win32' ? root.toLowerCase() : root;
@@ -20,10 +36,24 @@ export function metadataForModsDirectory(modsRoot) {
 }
 
 function inspect(p, directory) {
+  try {
   const stat = fs.lstatSync(p, { bigint: true });
+  if(directory)reportDirectoryObservation(p,stat,'present');
   if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1n))
     throw new Error('Unsafe link or filesystem object');
   return stat;
+  } catch(error) {if(directory)reportDirectoryObservation(p,null,'unknown');throw error;}
+}
+
+function inspectOptionalDirectoryPath(p) {
+  try {
+    const stat=fs.lstatSync(p,{bigint:true});reportDirectoryObservation(p,stat,'present');
+    if(stat.isSymbolicLink()||!stat.isDirectory())throw new Error('Unsafe link or filesystem object');
+    return stat;
+  } catch(error) {
+    const absent=error.code==='ENOENT';reportDirectoryObservation(p,null,absent?'absent':'unknown',absent);
+    if(absent)return null;throw error;
+  }
 }
 
 function directoryChain(p) {
@@ -118,10 +148,27 @@ export class IsolatedInstaller {
     directoryChain(root);
     return inspect(root, true);
   }
+  static inspectVolumeRoot(root) {
+    if(typeof root!=='string'||!path.isAbsolute(root)||root.startsWith('\\\\')||path.resolve(root)!==path.parse(path.resolve(root)).root)
+      throw new Error('An explicit local volume root is required');
+    return inspect(path.resolve(root),true);
+  }
+  static inspectOptionalDirectory(location) {
+    if(typeof location!=='string'||!path.isAbsolute(location)||location.startsWith('\\\\'))
+      throw new Error('An explicit local directory is required');
+    const absolute=path.resolve(location);
+    if(absolute===path.parse(absolute).root)throw new Error('A volume root cannot be an optional data directory');
+    directoryChain(path.dirname(absolute));
+    return inspectOptionalDirectoryPath(absolute);
+  }
   // Observe identities without trusting or changing the metadata contents.
   static inspectModsMetadataIdentity(modsRoot) {
     const rootIdentity = IsolatedInstaller.inspectModsRoot(modsRoot);
+    /*
     const metaIdentity = inspect(metadataForModsDirectory(path.resolve(modsRoot)), true);
+    */
+    const metaIdentity = inspectOptionalDirectoryPath(metadataForModsDirectory(path.resolve(modsRoot)));
+    if(!metaIdentity)throw Object.assign(new Error('Managed metadata is absent'),{code:'ENOENT'});
     return { rootIdentity, metaIdentity };
   }
   // Existing workspaces must not recreate missing metadata between inspection and use.

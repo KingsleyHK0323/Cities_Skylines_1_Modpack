@@ -79,9 +79,16 @@ verified. Signature: OpenAI-Codex
 ## Choose a destination
 
 Open **Destination...** and select the game's existing local Mods folder.
+<!-- Retained previous wording for review:
 The default destination is unconfigured: the application does not inspect game
 files until you choose a destination. An optional isolated workspace is available
 for testing. Test-workspace files are not installed in the game.
+-->
+The default destination is unconfigured: the application does not inspect game
+files until you choose a destination. An optional test workspace is available for
+development testing; actual game loading has not been verified.
+If no saved test workspace exists, choose **Create new test workspace** and
+confirm the change. Existing verified workspaces can still be selected.
 
 The application manages only folders named `CS1DevManager-<module>` directly below
 Mods. It does not adopt a manually installed or unknown folder. Ownership records,
@@ -204,6 +211,7 @@ external replacement race.
 During the same session, choosing a destination again or switching away and back
 does not discard the previously observed Mods root or metadata presence.
 The same session also retains verified test-workspace identities.
+<!-- Retained superseded guidance:
 If the App could not verify a test workspace on first inspection, it cannot
 confirm that workspace later in the same session, even after repair. Choose a
 validated game Mods destination instead. The current interface does not offer a
@@ -211,7 +219,49 @@ command to create an alternate test workspace; restarting does not prove identit
 metadata cannot be verified, the App does not assume it was absent. A repair can
 be rechecked when the original directory identities were observable and match;
 otherwise choose another destination. This does not authenticate old metadata contents.
+-->
+If the App could not verify a test workspace on first inspection, it cannot
+confirm that workspace later in the same session, even after repair. Choose a
+validated game Mods destination or use the separately confirmed **Create new test
+workspace** action when its path checks pass; restarting does not prove identity.
+If Mods manager metadata cannot be verified, the App does not assume it was absent.
+A repair can be rechecked when the original directory identities were observable
+and match; otherwise choose another destination. This does not authenticate old
+metadata contents.
 Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
+Update for the alternate-workspace candidate: the earlier statement that no
+alternate command exists describes the previous interface. In **Destination...**,
+choose **Create new test workspace** and explicitly confirm the switch. The App
+does not adopt or change an unverified old workspace. After a successful switch,
+it displays the previous saved workspace path, if any; the existing settings
+backup retains the prior selection. A path reported after a failed creation may
+be unverified and requires inspection before retrying. No automatic cleanup or
+persistent workspace-history browser is provided.
+If replacement fails, the last observed previous workspace path is also shown for
+inspection; it may not match settings changed by another App instance. An offline,
+unsafe or overlapping saved Mods destination also stops new-workspace creation.
+Inspect or reconnect the saved destination, or select another verified destination.
+When a saved Mods destination prevents creation, its last observed path is shown
+for inspection. An unknown or unsafe volume-root identity also stops creation.
+In the same App session, a previously selected path that cannot be identified or
+whose identity changed also stops creation; inspect it and saved settings first.
+An already-probed selection that fails remains uncertain for this App session,
+even after a later successful selection. Review settings and affected paths before
+restarting; missing settings may be recreated with defaults.
+The App also identifies the affected path for inspection.
+Creation checks the associated manager metadata and backup location as well as
+the Mods destination. On Windows, different volume roots are conservatively
+refused, including some genuinely separate volumes; inspect the reported paths.
+An external program that ignores the settings lock can still change settings
+between the final check and replacement.
+The previous workspace root must still be safely identifiable; missing, linked
+or inaccessible roots stop the replacement before creation. A missing or changed
+saved settings file also stops the operation and requires inspection or restart.
+Do not rely on restart alone to recover missing settings: startup may create a
+new file with defaults. Inspect the current state and backups before restarting.
+Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
 
 These controls are implemented in the Windows desktop App. Current verification
 uses headless native resource/theme probes and isolated backend restart/failure

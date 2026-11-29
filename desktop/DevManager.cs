@@ -398,6 +398,13 @@ sealed class ManagerForm : Form {
             var game = new Button { Text = T("Use this Mods folder"), AutoSize = true, Height = 42 }; var sandbox = new Button { Text = T("Use test workspace"), AutoSize = true, Height = 42 }; var cancel = new Button { Text = T("Cancel"), AutoSize = true, Height = 42 };
             game.Click += delegate { dialog.Close(); Send("destination", new Dictionary<string, object> { { "mode", "game-mods" }, { "path", pathBox.Text }, { "confirmed", true } }); };
             sandbox.Click += delegate { dialog.Close(); Send("destination", new Dictionary<string, object> { { "mode", "sandbox" }, { "confirmed", true } }); }; cancel.Click += delegate { dialog.Close(); };
+            // Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+            var newSandbox = new Button { Text = T("Create new test workspace"), AutoSize = true, Height = 42 };
+            newSandbox.Click += delegate {
+                if (MessageBox.Show(dialog,T("Create a new test workspace and switch the active destination? Any previous workspace is preserved and its path will be shown."),T("Create new test workspace"),MessageBoxButtons.YesNo,MessageBoxIcon.Question) != DialogResult.Yes) return;
+                dialog.Close(); Send("destination", new Dictionary<string, object> { { "mode", "sandbox" }, { "confirmed", true }, { "createNewSandbox", true } });
+            };
+            buttons.Controls.Add(newSandbox);
             buttons.Controls.Add(game); buttons.Controls.Add(sandbox); buttons.Controls.Add(cancel); panel.Controls.Add(buttons); dialog.Controls.Add(panel);PaintControls(dialog,Presentation.Palette(selectedTheme,WindowsDark(),SystemInformation.HighContrast));dialog.ShowDialog(this);
         }
     }
@@ -421,6 +428,7 @@ sealed class ManagerForm : Form {
                 if (result.TryGetValue("rate", out value)) { var rate = (IDictionary<string, object>)value; object retry;
                     if (rate.TryGetValue("retryAtMs",out retry) && Convert.ToDouble(retry) > (DateTime.UtcNow - new DateTime(1970,1,1)).TotalMilliseconds) { var retryTime = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(Convert.ToDouble(retry)); refreshClock.DeferUntil(retryTime); detail.Text += Environment.NewLine + T("GitHub request allowance is unavailable. Retry after {0}. No immediate retry is scheduled.",retryTime.ToLocalTime().ToString("g")); } }
                 if(TextValue(result,"settingsWarningText").Length>0)detail.Text+=Environment.NewLine+TextValue(result,"settingsWarningText");
+                if(TextValue(result,"previousSandboxPath").Length>0)MessageBox.Show(this,T("The previous saved test-workspace path was: {0}. This operation did not change it.",TextValue(result,"previousSandboxPath")),T("Create new test workspace"),MessageBoxButtons.OK,MessageBoxIcon.Information);
             }
             SetBusy(false);
             progress.Text = Flag(message,"ok") ? T("Ready. Source state is based on the last check; game loading is unverified.") : T("Not completed: {0}",TextValue(message,"errorText"));

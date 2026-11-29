@@ -1,6 +1,22 @@
 # Change Log
 
+## 2026-11-29
+
+- Track emitted directory identities for selected roots, sibling manager metadata,
+  staging, backups and volume roots. Distinguish optional missing metadata from
+  failed inspection and permit only matching explicitly requested initialization.
+- Correct the guide's outdated statement about the alternate test-workspace action.
+  Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
 ## 2026-11-14
+
+- Add a separately confirmed alternate test-workspace action with identity and
+  settings checks; retain prior workspace data and report uncertain created paths.
+  Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
+- Require an identifiable, non-linked prior workspace root and unchanged saved
+  settings before creating a replacement; retain failed creations for inspection.
+  Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
 
 - Scope the missing-installation status and managed-version column to the
   selected destination, and explain that other installation sources remain
@@ -11,6 +27,18 @@
   until a validated choice, and avoid treating settings access errors as absence.
   Read-only destination probes refuse to create missing metadata.
   Report and preserve newly created test workspaces when initialization or saving fails.
+  Report the last observed previous path on failed replacement and refuse
+  overlapping or unverifiable saved and observed Mods destinations.
+  Preserve original observed path spelling and check volume-root identity; show
+  the last observed Mods path when it prevents creation.
+  Retain individual selected path spellings and observations, even when selection
+  fails or case-folded keys coincide, before checking alternate-workspace isolation.
+  Record preflight, later and failed-selection observations separately; report an
+  absolute returned path for inspection when later creation checks reject it.
+  Report case-distinct returned paths as unverified and explain persistent
+  session uncertainty before suggesting a restart.
+  Require explicit creation when no test workspace exists and avoid unsupported
+  claims about game loading. Preserve directory observations during checks.
   Keep existing metadata distinct from first initialization, compare observed
   destination identities and stop on detected disappearance or replacement.
   Record that path-based checks and cross-session absence remain limited.

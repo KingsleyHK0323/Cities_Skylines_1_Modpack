@@ -73,6 +73,44 @@ for that path. These checks do not authenticate earlier metadata contents.
 An ENOENT probe is classified as absence; concurrent path changes can prevent it
 from proving which component disappeared.
 Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
+An explicit, separately confirmed action can create an alternate isolated test
+workspace without adopting the prior workspace. The previous saved path is shown
+after a successful switch; existing settings backups remain available for review.
+Unknown or changed identities and unsafe paths are refused. If a new path may
+remain after failure, it is reported for inspection and is not automatically removed.
+An unverified prior workspace is not authenticated, reopened or changed by the
+alternate-workspace action; the identity checks apply to the newly created path
+and to a previously verified active destination.
+The prior workspace directory root and its ancestors are also inspected read-only;
+an unsafe, missing or unidentifiable prior root prevents creating a replacement.
+The saved and previously observed Mods roots must also remain identifiable and
+separate from the temporary workspace root. A saved destination that is offline,
+linked, overlapping or otherwise unverifiable blocks creation until inspected.
+Checks use observed paths and identities and do not eliminate external races.
+Checks retain the spelling of observed paths and include volume-root identities;
+an unknown or unsafe root identity also prevents creation.
+Each selected path is retained separately during the session, including failed
+selections. An unidentifiable or changed selection prevents workspace creation.
+An uncertain failed selection remains recorded for the current session, even if
+a later selection succeeds. Preflight and post-creation checks do not prevent an
+external path change between checks or guarantee that no directory was created.
+Creation also checks the associated manager metadata and backup location. On
+Windows, different volume roots are refused because their separation cannot be
+established here; this may also refuse genuinely separate volumes. Directory
+observations are retained during the session, but they do not prove every possible
+reparse-point or filesystem alias is detected.
+Settings updates use a cooperative lock. An external editor that ignores the lock
+can still write between the last check and replacement; this race is not eliminated.
+The settings transaction requires the saved file to exist and its complete state
+to match the state previously read by this App instance.
+Path-based checks do not eliminate races or establish real GUI acceptance.
+Synchronous installer observations include the selected root, its sibling manager
+metadata, and the metadata staging and backup directories. Only an explicitly
+requested initialization can allow an exact absent-to-created metadata transition,
+and the created identity must match the returned installer.
+Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+
 Read the [user guide](USER-GUIDE.md) for save/inspection behavior. Headless probes
 and isolated tests are not live GUI, installer or gameplay acceptance.
 

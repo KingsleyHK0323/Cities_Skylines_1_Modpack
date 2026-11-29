@@ -36,6 +36,14 @@ const errors={
   OPERATION_ALREADY_RUNNING:'Another operation is already running.',INVALID_SELECTION:'The selected operation or modules are unavailable.',UNAVAILABLE_SELECTION:'The selected operation or modules are unavailable.',
   PUBLISHED_BUILD_IS_NOT_CONFIRMED_NEWER:'A different build is not confirmed newer. No automatic update is offered.'
 };
+// Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+errors.LOCAL_STATE_CHANGED='Saved settings are missing or changed. Review them and restart before retrying.';
+// The missing-file path may create defaults on restart; preserve the earlier wording above for review.
+errors.LOCAL_STATE_CHANGED='Saved settings are missing or changed. Inspect current settings and backups before restarting; a missing file may be recreated with defaults.';
+errors.TEST_WORKSPACE_MODS_OVERLAP='The test workspace and a saved Mods destination overlap or cannot be safely distinguished. Inspect the saved destination before retrying.';
+errors.TEST_WORKSPACE_SELECTION_UNCERTAIN='A previously selected Mods destination remains unverified in this App session. Inspect it and current settings or backups before restarting; missing settings may be recreated with defaults.';
+errors.TEST_WORKSPACE_EXPLICIT_CREATION_REQUIRED='No saved test workspace is available. Choose Create new test workspace and confirm the change.';
+errors.TEST_WORKSPACE_CROSS_VOLUME_UNVERIFIABLE='The test workspace and a selected Mods destination use different volume roots. Isolation cannot be verified; inspect the paths before retrying.';
 export function localizeProgress(language,text){
   const downloading=/^Downloading (.+): (.+)$/.exec(text);if(downloading)return translate(language,'Downloading {0}: {1}',downloading[1],downloading[2]);
   for(const [prefix,key] of [['install: ','Installing {0}'],['update: ','Updating {0}'],['uninstall: ','Removing {0}'],['Checking ','Checking {0}']])
@@ -47,11 +55,16 @@ export function localizeReply(message,state){
   if(copy.event==='progress')copy.textLocalized=localizeProgress(language,copy.text);
   if(copy.error)copy.errorText=translate(language,errors[copy.error]??'Operation could not finish. Review details before retrying.');
   if(copy.error && typeof copy.result?.retainedSandboxPath==='string') copy.errorText += ' ' + translate(language,'A new test workspace was retained at {0}. Check saved settings before retrying.',copy.result.retainedSandboxPath);
+  // Signature: OpenAI-Codex_Cities_Skylines_1_Modpack_Dev_Manager
+  if(copy.error && typeof copy.result?.unverifiedSandboxPath==='string') copy.errorText += ' ' + translate(language,'A test-workspace path may remain at {0}. Inspect it and saved settings before retrying.',copy.result.unverifiedSandboxPath);
+  if(copy.error && typeof copy.result?.previousSandboxPathForInspection==='string') copy.errorText += ' ' + translate(language,'The last observed test-workspace path was: {0}. Inspect it or choose another verified destination.',copy.result.previousSandboxPathForInspection);
+  if(copy.error && typeof copy.result?.modsPathForInspection==='string') copy.errorText += ' ' + translate(language,'The last observed Mods destination was: {0}. Inspect it before retrying.',copy.result.modsPathForInspection);
   if(copy.result){
     copy.result={...copy.result,preferences:presentationPreferences(state)};
     if(copy.result.settingsWarning)copy.result.settingsWarningText=translate(language,copy.result.settingsLockMayRemain?'Settings were saved, but a recovery lock may remain. Inspect it before retrying; no automatic lock removal is performed.':'Settings were saved, but recovery data needs inspection before the next save.');
     if(copy.result.rows)copy.result.rows=copy.result.rows.map(row=>{const reason=localizeReason(language,row.reason);return {...row,reasonText:reason.text,reasonDiagnostic:reason.diagnostic,configurationText:translate(language,row.configuration),developmentText:translate(language,row.development)};});
     if(copy.result.target){const target=copy.result.target;copy.result.target={...target,scopeText:target.unavailable===true?translate(language,'The saved destination is unavailable or unsafe. Choose another destination before file operations.'):target.mode==='unconfigured'?translate(language,'Choose your existing game Mods folder in Destination to enable file operations. The test workspace is optional.'):target.mode==='sandbox'?translate(language,'Test workspace only. These files are not loaded by the game.'):translate(language,'Only owned module folders are managed. Retained backups: {0}',target.backupPath??'')};}
+    if(copy.result.target?.mode==='sandbox'&&copy.result.target.unavailable!==true){const key='Test workspace for development testing. Game loading has not been verified.';copy.result.target={...copy.result.target,scope:key,scopeText:translate(language,key)};}
     // Signature: OpenAI-Codex_dev_manager_development
     if(copy.result.results)copy.result.results=copy.result.results.map(result=>{const reason=localizeReason(language,result.reason);return {...result,statusText:translate(language,({committed:'Completed',current:'Already current','committed-with-warning':'Completed; inspection required',failed:'Failed; files preserved where possible','not-attempted':'Not attempted'})[result.status]??'Operation could not finish. Review details before retrying.'),reasonText:reason.text,reasonDiagnostic:reason.diagnostic};});
   }
